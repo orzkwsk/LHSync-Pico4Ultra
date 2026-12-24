@@ -347,30 +347,68 @@ std::string Engine::SpotSummary() {
 
 // ---------------------------------------------------------------- EngineCore
 
-// A new pose delay: the recent sightings are placed again with it (PoseTiming records); the next fit and estimate use
-// the new value.
-void EngineCore::Retime(double old_e, double new_e) {
-  const auto &rec = timing_.recs();
+static void PlaceSightings(Solver &solver, const PoseTiming &timing, const PoseHistory &poses,
+                           double old_e, double new_e, double max_speed) {
+  const auto &rec = timing.recs();
   if (rec.empty()) return;
-  std::vector<double> T, G;
-  std::vector<V3> O, D;
-  std::vector<int> C;
-  std::vector<char> B;
-  std::vector<float> A;
+  Rays rays;
   for (auto &r : rec) {
     double t = r.tg - new_e, w;
     M3 R;
     V3 p;
-    if (!poses_.At(t, R, p) || !poses_.Speed(t, w) || poses_.Still(t) || w > kWmax) continue;
-    T.push_back(t);
-    O.push_back(p + R * r.od);
-    D.push_back(R * r.dd);
-    G.push_back(r.hg);
-    C.push_back(r.cam);
-    B.push_back(r.bright);
-    A.push_back(r.sr);
+    if (!poses.At(t, R, p) || !poses.Speed(t, w) || poses.Still(t) || w > max_speed) continue;
+    rays.T.push_back(t);
+    rays.O.push_back(p + R * r.od);
+    rays.D.push_back(R * r.dd);
+    rays.G.push_back(r.hg);
+    rays.C.push_back(r.cam);
+    rays.B.push_back(r.bright);
+    rays.A.push_back(r.sr);
   }
-  solver_.Replace(rec.front().tg - old_e, T, O, D, G, C, B, A);
+  solver.Replace(rec.front().tg - old_e, rays.T, rays.O, rays.D, rays.G, rays.C, rays.B, rays.A);
+}
+
+void EngineCore::Retime(double old_e, double new_e) {
+  PlaceSightings(solver_, timing_, poses_, old_e, new_e, MaxSpeed());
+  if (ultra_)
+    for (auto &f : waiting_) f.t = f.grid_pc - new_e;
+}
+
+// The A9210 frame clock is exact, but the streaming runtime can predict the head pose ahead of it.
+// Compare independent acquisitions before the first fit. Only the normal solver may apply a correction.
+void EngineCore::SelectInitialDelay(double now) {
+  PoseTiming snapshot;
+  double current = pose_delay_;
+  {
+    std::lock_guard<std::mutex> g(net_);
+    const auto &rec = timing_.recs();
+    if (rec.size() < kAcqMinRays || rec.back().tg - last_delay_trial_ < kAcqEvery) return;
+    last_delay_trial_ = rec.back().tg;
+    if (std::count_if(rec.begin(), rec.end(), [](const PoseTiming::Rec &r) { return r.bright; }) < TIGHT_N) return;
+    snapshot = timing_;
+  }
+  double best = current;
+  int support = -1;
+  std::vector<double> delays{current};
+  for (double delay : {-0.015, -0.010, 0.0, 0.015, 0.025})
+    if (std::fabs(delay - current) >= 0.002) delays.push_back(delay);
+  for (double delay : delays) {
+    Solver trial([](const char *, std::vector<Field>) {}, 1, {});
+    trial.PrepareTimingTrial(solver_);
+    PlaceSightings(trial, snapshot, poses_, current, delay, MaxSpeed());
+    StepStat st = trial.Step(now);
+    if (!trial.has_x() || st.acq_sa + st.acq_tight <= support) continue;
+    best = delay;
+    support = st.acq_sa + st.acq_tight;
+  }
+  if (best == current) return;
+  {
+    std::lock_guard<std::mutex> g(net_);
+    if (!ultra_ || pose_delay_ != current || last_delay_trial_ != snapshot.recs().back().tg) return;
+    Retime(current, best);
+    pose_delay_ = best;
+  }
+  emit_("timing.initial", {FNum("pose_delay_ms", best * 1000, 1)});
 }
 
 static std::string Join(const std::string &dir, const char *name) {
@@ -452,7 +490,16 @@ bool EngineCore::Seed(const std::map<std::string, V3> &raw, X4 &x, double &miss)
 
 // Drops the sightings, the fit and the applied transform; lighthouse devices stay uncorrected until the next lock.
 void EngineCore::ClearAlignment() {
-  solver_.Clear();
+  {
+    std::lock_guard<std::mutex> g(net_);
+    if (ultra_) {
+      timing_ = PoseTiming();
+      last_delay_trial_ = -1e18;
+      waiting_.clear();
+      previous_short_.clear();
+    }
+    solver_.Clear();
+  }
   {
     std::lock_guard<std::mutex> g(st_m_);
     last_st_ = StepStat();
@@ -1108,6 +1155,8 @@ Transform EngineCore::TickStep(double now) {
       }
     }
     if (have_applied_) solver_.SetShown(applied_);
+    if (ultra_ && cs.size() >= 2 && cfg_.learn_timing && !cfg_.arrival_clock && !solver_.has_x() && !timing_learned_)
+      SelectInitialDelay(now);
     StepStat st = solver_.Step(now);
     bool reset = solver_.resets() != resets_seen_;
     if (reset) { resets_seen_ = solver_.resets(); lock_time_ = now; }

@@ -39,11 +39,12 @@ void Solver::Nearest(const std::vector<V3> &P, const std::vector<V3> &Zq, V3 o, 
 }
 
 void Solver::Support(const X4 &x, const std::vector<V3> &S, const std::vector<V3> &Z, const Rays &r, double gate,
-                     std::vector<int> &cnt) const {
+                     std::vector<int> &cnt, bool bright_only) const {
   std::vector<V3> P, Zq;
   Predict(x, S, Z, P, Zq);
   cnt.assign(S.size(), 0);
   for (size_t n = 0; n < r.size(); n++) {
+    if (bright_only && !r.B[n]) continue;
     int k; double a;
     Nearest(P, Zq, r.O[n], r.D[n], k, a);
     if (a < gate && (r.A.empty() || FromStation(r.A[n], P[k], r.O[n], dot_))) cnt[k]++;

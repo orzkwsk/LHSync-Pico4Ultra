@@ -96,10 +96,15 @@ class Solver {
     refused_wins_ = 0;
   }
   void DropRefusal() { refused_until_ = -1e18; }
+  // Use the same room and body evidence in an independent acquisition at another pose delay.
+  void PrepareTimingTrial(const Solver &source);
   StepStat Step(double now);
   bool has_x() const { return has_x_; }
   size_t rays() const { std::lock_guard<std::mutex> g(m_); return rt_.size(); }
-  void SetDimDots(bool on) { dim_dots_ = on; }  // true: dim sightings count as in a starved room
+  void SetDimDots(bool on, bool require_flash = false) {
+    dim_dots_ = on;
+    require_flash_ = require_flash;
+  }
   bool starved() const { return starved_; }
   double dot_size() const { return dot_; }  // sr m (FromStation)
   int resets() const { return resets_; }
@@ -175,6 +180,7 @@ class Solver {
   bool OnLamp(const X4 &x, const Rays &r, std::string &which) const;
   // true: dim sightings always count (RigTraits::dim_dots).
   std::atomic<bool> dim_dots_{false};
+  std::atomic<bool> require_flash_{false};  // dim sightings need a station with bright flashes
   double DimGate() const { return starved_ ? INLIER : -1; }
   int amb_state_ = 0;  // the mirror check's last outcome; an event goes out when it changes
   double kept_said_ = -1e18;  // time of the last align.candidate_refused event
@@ -189,7 +195,8 @@ class Solver {
   double unc_t_ = 0;
 
   Rays GetRays(double t0);
-  void Support(const X4 &x, const std::vector<V3> &S, const std::vector<V3> &Z, const Rays &r, double gate, std::vector<int> &cnt) const;
+  void Support(const X4 &x, const std::vector<V3> &S, const std::vector<V3> &Z, const Rays &r, double gate,
+               std::vector<int> &cnt, bool bright_only = false) const;
   static int Score(const std::vector<int> &c);
   static void Cells(const Rays &r, const std::vector<char> &use, std::vector<int> &cnt);
   // pivot: also fits a tilt of the stations about it (6 DOF, FitR::tilt); with axis (horizontal unit vector), only

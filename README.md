@@ -1,4 +1,7 @@
-# LHSync
+# LHSync for PICO 4 Ultra
+
+This fork adds experimental [PICO 4 Ultra support](#pico-4-ultra) to [LHSync](https://github.com/LHSync/LHSync).
+Use the PC driver from this fork with the standalone PicoLHSync app.
 
 LHSync moves lighthouse-tracked trackers and controllers into the tracking space of a camera-tracked headset. A
 program on the headset (the headset part) reports the light spots its tracking cameras see; the SteamVR driver on the
@@ -8,11 +11,33 @@ PC finds the base stations among them and aligns lighthouse space to the headset
 
 ## Install
 
+### PICO 4 Ultra
+
+The headset part is a separate APK for **A9210**. It needs USB debugging and access to the headset's own ADB
+service at `127.0.0.1:5555`. It runs without root or Magisk. The camera interface is specific to firmware build
+`1786140970`. Other builds can try capture if their interface and calibration format are compatible.
+
+1. [Build the PC software and APK](docs/building.md#pico-4-ultra). Close SteamVR and disable any older
+   QuestLHSync driver and other space correction tools. Install the PC software as described below.
+2. Install the APK over ADB. Skip the **Modules** step for this headset. Open PicoLHSync, enter the PC's IPv4
+   address and tap **カメラ取得を開始**. Confirm initial calibration and allow local ADB access when prompted.
+3. Start PCVR streaming and SteamVR. Hold a Lighthouse controller or wear a tracker and look between two base
+   stations while moving your head. Check for **Aligned** on the Status tab.
+
+First calibration temporarily records about four seconds of camera images under `/sdcard/maps`. It stops if the
+folder already exists. The app removes its recording on success and caches calibration per firmware build.
+Check for leftover files after an interruption. At each start the app reads the head origin from `config_head.txt`
+and falls back to the A9210 default if necessary.
+
+Use a trusted network. Only the configured PC address can discover or connect to PicoLHSync. Images stay on
+the headset. Calibration, a calibration-derived ID, firmware, light spots and timestamps travel in plaintext.
+Capture pauses on disconnect. Tap **停止** in the app or notification to stop listening.
+
 ### Windows
 
 1. Run `LHSync-Setup.exe` with SteamVR closed. It installs to `%LOCALAPPDATA%\Programs\LHSync` without
    administrator rights and registers the driver with SteamVR.
-2. On the app's **Modules** tab, install the headset part on the headset.
+2. For Quest and Steam Frame, install the headset part on the **Modules** tab.
 3. Start SteamVR and look at each base station.
 
 ### Linux
@@ -21,7 +46,7 @@ PC finds the base stations among them and aligns lighthouse space to the headset
 2. On the **Modules** tab, install the **SteamVR driver**, or turn on **Run with WiVRn and Monado**
    ([Monado and WiVRn](#monado-and-wivrn)). The two rows are there once SteamVR has started once, or while WiVRn or
    Monado is the active OpenXR runtime.
-3. Install the headset part on the headset from the same tab.
+3. For Quest and Steam Frame, install the headset part from the same tab.
 
 To update, run the new AppImage and press **Update** on the **Modules** tab.
 
@@ -45,7 +70,7 @@ release on a connected Steam Frame. SteamVR on the headset loads it when it rest
 
 ## Support
 
-- **Headsets:** Steam Frame, Quest Pro, Quest 3, Quest 3S and Quest 2.
+- **Headsets:** PICO 4 Ultra (A9210), Steam Frame, Quest Pro, Quest 3, Quest 3S and Quest 2.
 - **PC:** SteamVR on Windows; SteamVR, Monado or WiVRn on Linux.
 - **Base stations:** 2.0, 1.0, or the OpenHouse room.
 
@@ -111,8 +136,8 @@ telemetry.
 ## Uninstall
 
 Windows: uninstall `LHSync` in Installed apps. Linux: on the **Modules** tab, uninstall the SteamVR driver and turn
-off **Run with WiVRn and Monado**, then delete the AppImage. On a Quest, remove the module `lhsync` in Magisk. On a
-Steam Frame, run `sh ~/.local/share/lhsync/uninstall.sh`.
+off **Run with WiVRn and Monado**, then delete the AppImage. On PICO, uninstall PicoLHSync from the headset.
+On a Quest, remove the module `lhsync` in Magisk. On a Steam Frame, run `sh ~/.local/share/lhsync/uninstall.sh`.
 
 ## Building
 

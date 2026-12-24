@@ -19,6 +19,14 @@ namespace lhsync {
 Solver::Solver(EmitFn emit, uint64_t seed, std::map<std::string, V3> fix)
     : fix_(std::move(fix)), emit_(std::move(emit)), rng_(seed) {}
 
+void Solver::PrepareTimingTrial(const Solver &source) {
+  std::lock_guard<std::mutex> g(source.m_);
+  S_ = source.S_;
+  body_ = source.body_;
+  motion_ = source.motion_;
+  SetDimDots(source.dim_dots_, source.require_flash_);
+}
+
 void Solver::Reset(const X4 &x) {
   x_ = x; has_x_ = true;
   resets_++;

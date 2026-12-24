@@ -11,7 +11,7 @@ ctest --test-dir build/windows -C Release --output-on-failure
 
 Linux: `cmake --preset linux`, `cmake --build build/linux`.
 
-Headset parts (Android NDK for Quest, Zig for the Steam Frame; an aarch64 Linux PC uses its own compiler):
+Quest and Steam Frame headset parts (Android NDK for Quest, Zig for the Steam Frame; an aarch64 Linux PC uses its own compiler):
 
 ```
 python tools/build_headsets.py
@@ -30,4 +30,27 @@ Checks:
 ```
 python tools/run_scenarios.py --sim <lhsync_sim>
 python -m unittest discover -s tests/tools
+```
+
+## PICO 4 Ultra
+
+The PC build includes the PICO rig parser. Build the APK separately on Windows with Python 3.10+, Unity 2022.3's
+AndroidPlayer (OpenJDK, NDK, SDK platform 32 and Build Tools 32.0.0), and a standard Android debug keystore.
+Run from the repository root in PowerShell with the headset connected over ADB.
+
+```powershell
+$android = "<path to Unity's AndroidPlayer directory>"
+python -B headsets/pico4ultra/device/build.py --android $android --out build/pico
+& "$android/SDK/platform-tools/adb.exe" install -r build/pico/PicoLHSync-debug.apk
+```
+
+The debug app uses `io.github.orzkwsk.questlhsync.pico.debug`. Stop capture in any other copy before starting it.
+For a signed `PicoLHSync.apk` with the existing `io.github.orzkwsk.questlhsync.pico` application ID, supply
+`--release-keystore <path>` with alias `picolhsync`. The build prompts for the password unless
+`PICOLHSYNC_STORE_PASS` is set. Keep signing keys and device-specific builds (`--recording` or `--pc`) private.
+
+To test alignment offline using a local A9210 recording's calibration and simulated motion and light spots, run
+
+```powershell
+python -B headsets/pico4ultra/tests/replay.py build/pico/PicoLHSync-debug.apk "<path to offline_data_0.offline>" build/windows/bin/Release/lhsync_replay.exe
 ```

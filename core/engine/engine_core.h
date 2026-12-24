@@ -207,6 +207,12 @@ class EngineCore {
   // Under net_: short frames waiting for their head pose (kPoseWait), in arrival order.
   struct Shot { double pc, t, hg, grid_pc; int cam; bool have_lag; std::vector<Spot> bl; };
   std::deque<Shot> waiting_;
+  std::atomic<bool> ultra_{false};
+  std::map<int, Shot> previous_short_;  // under net_: for rejecting continuous lights
+  bool FilterShortFrame(Shot &f);
+  double MaxSpeed() const { return ultra_ ? 100.0 : kWmax; }
+  double last_delay_trial_ = -1e18;
+  void SelectInitialDelay(double now);
   void Use(const Shot &f);  // under net_
   double still_since_ = -1;
   bool frozen_said_ = false;

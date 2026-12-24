@@ -23,7 +23,16 @@ bool EngineCore::SetCalibration(const std::string &json, std::string *err) {
   if (!left_out.empty()) emit_("rig.cameras_unused", {FStr("cameras", left_out)});
   // The frame grid uses the rig's listed periods; learned when the list is empty or learn_grid is set.
   grid_periods_ = cfg_.learn_grid ? std::vector<double>() : traits_.grid_periods_s;
-  solver_.SetDimDots(traits_.dim_dots);
+  // Match the normalized rig as well as the APK payload so recordings use the same rules.
+  bool ultra = rig_.model == "PICO 4 Ultra" && rig_.codename == "A9210";
+  if (ultra || ultra_) {
+    previous_short_.clear();
+    waiting_.clear();
+    timing_ = PoseTiming();
+    last_delay_trial_ = -1e18;
+  }
+  ultra_ = ultra;
+  solver_.SetDimDots(traits_.dim_dots, ultra_);
   grid_ = FrameGrid(grid_periods_);
   grid_logged_.clear();
   return true;
@@ -35,6 +44,7 @@ void EngineCore::HeadsetReset() {
   grid_ = FrameGrid(grid_periods_);
   grid_logged_.clear();
   waiting_.clear();
+  previous_short_.clear();
 }
 
 // Head samples on the headset's clock, mapped by the clock that maps the camera frames: samples and frames share one
@@ -189,11 +199,42 @@ bool EngineCore::OnFrame(double pc, const CameraFrame &frame) {
   while (!waiting_.empty()) {
     V3 lp;
     double lt;
-    const Shot &f = waiting_.front();
+    Shot &f = waiting_.front();
     if (!(pc - f.pc >= kPoseWait || (poses_.Latest(lp, &lt) && lt > f.t))) break;
+    if (ultra_ && !FilterShortFrame(f)) break;
     Use(f);
     waiting_.pop_front();
   }
+  return true;
+}
+
+// A9210 short exposures saturate small lamps too. A laser flash rarely repeats in the previous
+// image or follows the same light through both of the next two images. Keep raw spots for matching.
+bool EngineCore::FilterShortFrame(Shot &f) {
+  const Shot *next = nullptr, *after = nullptr;
+  for (const Shot &s : waiting_) {
+    if (&s == &f || s.cam != f.cam) continue;
+    if (!next) next = &s;
+    else { after = &s; break; }
+  }
+  if (!after && waiting_.back().pc - f.pc < kPoseWait) return false;
+  auto match = [](const Shot &s, const Spot &b) -> const Spot * {
+    for (const Spot &q : s.bl)
+      if (std::abs(double(q.x10) - b.x10) < 200 && std::abs(double(q.y10) - b.y10) < 200) return &q;
+    return nullptr;
+  };
+  auto adjacent = [](const Shot &a, const Shot &b) { return b.hg > a.hg && b.hg - a.hg < 0.060; };
+  Shot &prev = previous_short_[f.cam];
+  Shot raw = f;
+  auto end = std::remove_if(f.bl.begin(), f.bl.end(), [&](const Spot &b) {
+    if (adjacent(prev, f) && match(prev, b)) return true;
+    if (!after || !adjacent(f, *next) || !adjacent(*next, *after)) return false;
+    const Spot *q = match(*next, b);
+    return q && match(*after, *q);
+  });
+  spots_.other += (long)(f.bl.end() - end);
+  f.bl.erase(end, f.bl.end());
+  prev = std::move(raw);
   return true;
 }
 
@@ -224,9 +265,10 @@ void EngineCore::Use(const Shot &f) {
   if (still) { spots_.still += nb; return; }
   M3 Rc;
   V3 tc;
-  if (have_lag && w <= kWmax && rig_.Pose(cam, Rc, tc)) solver_.AddFrame(t, hg, cam, p + R * tc, R * Rc);
+  if (have_lag && w <= MaxSpeed() && rig_.Pose(cam, Rc, tc)) solver_.AddFrame(t, hg, cam, p + R * tc, R * Rc);
   for (const Spot &b : bl) {
     int x10 = b.x10, y10 = b.y10, npx = b.npx;
+    if (ultra_ && b.peak < kBright && (npx < 6 || b.peak < 100)) { spots_.dim++; continue; }
     if (npx > traits_.blob_px_max) { spots_.big++; continue; }
     V3 o, d, o1, d1, o2, d2;
     if (!rig_.Ray(cam, x10 / 10.0 - 0.5, y10 / 10.0 - 0.5, o, d)) { spots_.other++; continue; }
@@ -235,7 +277,7 @@ void EngineCore::Use(const Shot &f) {
         rig_.Ray(cam, x10 / 10.0 - 0.5, y10 / 10.0 + 0.5, o2, d2))
       sr = npx * norm(cross(d1 - d, d2 - d));
     if (have_lag && cfg_.learn_timing) timing_.Record(grid_pc, o, d, hg, cam, b.peak >= kBright, sr);
-    if (w > kWmax) { spots_.fast++; continue; }
+    if (w > MaxSpeed()) { spots_.fast++; continue; }
     bool bright = b.peak >= kBright;
     if (probe_) probe_({t, cam, p + R * o, R * d, bright, sr, w});
     solver_.Add(t, p + R * o, R * d, hg, cam, bright, sr);  // dim ones too: they mark a starved room

@@ -1,0 +1,6 @@
+{"kind":"pico","Device":{"DeviceType":"A9210"},"PicoCameraCalibration":[
+  {"Id":0,"ImageSize":[640,480],"DeviceFromCamera":[1,0,0,-0.01,0,1,0,0.08,0,0,1,0.01,0,0,0,1],"Projection":{"Model":"PinholeXY","Coefficients":[248.55,298.26,320,241]},"Distortion":{"Coefficients":[0.01,0,0,0,0,0,0.001,-0.002]}},
+  {"Id":1,"ImageSize":[640,480],"DeviceFromCamera":[1,0,0,-0.01,0,1,0,0.06,0,0,1,0.01,0,0,0,1],"Projection":{"Model":"PinholeXY","Coefficients":[248.55,298.26,320,241]},"Distortion":{"Coefficients":[0.01,0,0,0,0,0,0.001,-0.002]}},
+  {"Id":2,"ImageSize":[640,480],"DeviceFromCamera":[1,0,0,-0.01,0,1,0,0.04,0,0,1,0.01,0,0,0,1],"Projection":{"Model":"PinholeXY","Coefficients":[248.55,298.26,320,241]},"Distortion":{"Coefficients":[0.01,0,0,0,0,0,0.001,-0.002]}},
+  {"Id":3,"ImageSize":[640,480],"DeviceFromCamera":[1,0,0,-0.01,0,1,0,0.02,0,0,1,0.01,0,0,0,1],"Projection":{"Model":"PinholeXY","Coefficients":[248.55,298.26,320,241]},"Distortion":{"Coefficients":[0.01,0,0,0,0,0,0.001,-0.002]}}
+]}
