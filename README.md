@@ -1,7 +1,7 @@
 # LHSync for PICO 4 Ultra
 
-This fork adds experimental [PICO 4 Ultra support](#pico-4-ultra) to [LHSync](https://github.com/LHSync/LHSync).
-Use the PC driver from this fork with the standalone PicoLHSync app.
+This fork adds [PICO 4 Ultra support](#pico-4-ultra) to [LHSync 2.0](https://github.com/LHSync/LHSync).
+It has its own version numbers. [Download the Windows x64 driver ZIP and PicoLHSync.apk](https://github.com/orzkwsk/LHSync-Pico4Ultra/releases/latest).
 
 LHSync moves lighthouse-tracked trackers and controllers into the tracking space of a camera-tracked headset. A
 program on the headset (the headset part) reports the light spots its tracking cameras see; the SteamVR driver on the
@@ -17,9 +17,12 @@ The headset part is a separate APK for **A9210**. It needs USB debugging and acc
 service at `127.0.0.1:5555`. It runs without root or Magisk. The camera interface is specific to firmware build
 `1786140970`. Other builds can try capture if their interface and calibration format are compatible.
 
-1. [Build the PC software and APK](docs/building.md#pico-4-ultra). Close SteamVR and disable any older
-   QuestLHSync driver and other space correction tools. Install the PC software as described below.
-2. Install the APK over ADB. Skip the **Modules** step for this headset. Open PicoLHSync, enter the PC's IPv4
+1. Close SteamVR. Disable any older QuestLHSync or LHSync driver and other space correction tools.
+   Extract the ZIP to a permanent folder. From SteamVR's `bin\win64` directory in PowerShell, run
+   `.\vrpathreg.exe adddriver "C:\path\to\LHSync\lhsync"` with the full path to the folder containing
+   `driver.vrdrivermanifest`. Register it only once.
+2. Run `adb install -r PicoLHSync.apk`. This updates the signed PICO app from the QuestLHSync fork in place.
+   Skip the **Modules** step for this headset. Open PicoLHSync, enter the PC's IPv4
    address and tap **カメラ取得を開始**. Confirm initial calibration and allow local ADB access when prompted.
 3. Start PCVR streaming and SteamVR. Hold a Lighthouse controller or wear a tracker and look between two base
    stations while moving your head. Check for **Aligned** on the Status tab.
@@ -135,7 +138,9 @@ telemetry.
 
 ## Uninstall
 
-Windows: uninstall `LHSync` in Installed apps. Linux: on the **Modules** tab, uninstall the SteamVR driver and turn
+Windows ZIP: close SteamVR, run `.\vrpathreg.exe removedriver "C:\path\to\LHSync\lhsync"` with the registered path
+and delete the extracted folder. Windows installer: uninstall `LHSync` in Installed apps.
+Linux: on the **Modules** tab, uninstall the SteamVR driver and turn
 off **Run with WiVRn and Monado**, then delete the AppImage. On PICO, uninstall PicoLHSync from the headset.
 On a Quest, remove the module `lhsync` in Magisk. On a Steam Frame, run `sh ~/.local/share/lhsync/uninstall.sh`.
 

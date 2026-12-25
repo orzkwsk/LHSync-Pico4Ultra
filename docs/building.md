@@ -4,12 +4,12 @@ Windows: Visual Studio 2022 or 2026 (x64 C++), CMake 3.24 (4.2 for Visual Studio
 Linux: g++ 11, CMake 3.24, Ninja, Python 3, SDL2.
 
 ```
-cmake --preset windows
+cmake --preset windows -DLHSYNC_REPOSITORY=orzkwsk/LHSync-Pico4Ultra
 cmake --build build/windows --config Release --parallel
 ctest --test-dir build/windows -C Release --output-on-failure
 ```
 
-Linux: `cmake --preset linux`, `cmake --build build/linux`.
+Linux: `cmake --preset linux -DLHSYNC_REPOSITORY=orzkwsk/LHSync-Pico4Ultra`, `cmake --build build/linux`.
 
 Quest and Steam Frame headset parts (Android NDK for Quest, Zig for the Steam Frame; an aarch64 Linux PC uses its own compiler):
 
