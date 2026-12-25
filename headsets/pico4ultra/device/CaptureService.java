@@ -50,7 +50,7 @@ public final class CaptureService extends Service {
         startForeground(1,
             new Notification.Builder(this, "capture")
                 .setSmallIcon(android.R.drawable.ic_menu_camera)
-                .setContentTitle(TAG)
+                .setContentTitle(getApplicationInfo().loadLabel(getPackageManager()))
                 .setContentText("PC接続待ち・接続中のみ光点を検出")
                 .setContentIntent(open)
                 .addAction(new Notification.Action.Builder(null, "停止", stop).build())
@@ -70,18 +70,21 @@ public final class CaptureService extends Service {
         }
     }
 
-    private static final String ORIGINAL_BUILD = "1786140970";
+    private static boolean hasModel() {
+        return !Build.MODEL.trim().isEmpty() && !Build.UNKNOWN.equals(Build.MODEL);
+    }
 
     private static AtomicFile profile(Context context) {
-        // Preserve the original profile and keep arbitrary build strings out of paths.
-        String build = Build.VERSION.INCREMENTAL;
-        String key = ORIGINAL_BUILD.equals(build) ? build
-            : UUID.nameUUIDFromBytes(build.getBytes(StandardCharsets.UTF_8)).toString();
-        return new AtomicFile(new File(context.getFilesDir(), "A9210-" + key + ".json"));
+        // Keep property values out of paths and separate pairs even when they contain dashes.
+        String key = (hasModel() ? Build.MODEL : "device:" + Build.DEVICE) + "\0" + Build.VERSION.INCREMENTAL;
+        UUID id = UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8));
+        return new AtomicFile(new File(context.getFilesDir(), "calibration-" + id + ".json"));
     }
 
     private static boolean hasPreset(Context context) {
-        if (!ORIGINAL_BUILD.equals(Build.VERSION.INCREMENTAL)) return false;
+        // Private --recording builds embed a profile for the original firmware only.
+        if (!HeadOrigin.sameModel(Build.MODEL, "A9210") || !"1786140970".equals(Build.VERSION.INCREMENTAL))
+            return false;
         try (InputStream in = context.getAssets().open("calibration.json")) {
             return true;
         } catch (IOException e) {
@@ -98,10 +101,11 @@ public final class CaptureService extends Service {
         local.connect();
         if (!"2000".equals(local.text("id -u")))
             throw new IllegalStateException("ADB shell 権限が必要です");
-        if (!"A9210".equals(local.text("getprop ro.product.model")))
-            throw new IllegalStateException("対応機種は PICO 4 Ultra (A9210) のみです");
-        if (!Build.VERSION.INCREMENTAL.equals(local.text("getprop ro.build.version.incremental")))
-            throw new IllegalStateException("ADB のビルドが端末と一致しません");
+        boolean matches = hasModel()
+            ? HeadOrigin.sameModel(Build.MODEL, local.text("getprop ro.product.model"))
+            : Build.DEVICE.equals(local.text("getprop ro.product.device"));
+        if (!matches || !Build.VERSION.INCREMENTAL.equals(local.text("getprop ro.build.version.incremental")))
+            throw new IllegalStateException("ADB の機種またはビルドが端末と一致しません");
     }
 
     private String script(byte[] helper, boolean calibration) throws Exception {
@@ -157,7 +161,7 @@ public final class CaptureService extends Service {
         notifyAll();
     }
 
-    private HeadOrigin headOrigin() throws IOException {
+    private HeadOrigin headOrigin() {
         String info = "HeadOrigin model=" + Build.MODEL + " device=" + Build.DEVICE
             + " fw=" + Build.VERSION.INCREMENTAL;
         try {
@@ -166,15 +170,17 @@ public final class CaptureService extends Service {
             return origin;
         } catch (IOException | SecurityException e) {
             HeadOrigin origin = HeadOrigin.fallback(Build.MODEL, Build.DEVICE);
-            Log.w(TAG, info + " source=fallback head_m=" + origin + " reason=" + e);
+            String source = origin == HeadOrigin.ZERO ? "zero" : "fallback";
+            Log.w(TAG, info + " source=" + source + " head_m=" + origin + " reason=" + e);
             return origin;
         }
     }
 
     private void capture(String pc, boolean allowed) {
         try {
-            if (Build.VERSION.INCREMENTAL.trim().isEmpty() || Build.UNKNOWN.equals(Build.VERSION.INCREMENTAL))
-                throw new IllegalStateException("ビルドを取得できません");
+            if ((!hasModel() && (Build.DEVICE.trim().isEmpty() || Build.UNKNOWN.equals(Build.DEVICE)))
+                || Build.VERSION.INCREMENTAL.trim().isEmpty() || Build.UNKNOWN.equals(Build.VERSION.INCREMENTAL))
+                throw new IllegalStateException("機種またはビルドを取得できません");
             byte[] helper = asset("capture");
             HeadOrigin origin = headOrigin();
             byte[] calibration = Calibration.withHeadOrigin(loadProfile(helper, allowed), origin);
@@ -219,9 +225,10 @@ public final class CaptureService extends Service {
                 connect(local);
                 report("4眼の短露光フレームを待機中");
                 local.stream(script(helper, false), frames);
+                // A helper exit can signal an incompatible camera ABI. Only retry ADB I/O.
                 synchronized (this) {
                     if (stopping || generation != session) return;
-                    throw frames.cameraFailure("カメラ処理が終了しました");
+                    throw new IllegalStateException("カメラ処理が終了しました");
                 }
             } catch (IOException failure) {
                 synchronized (this) {
@@ -250,23 +257,16 @@ public final class CaptureService extends Service {
             this.session = session;
         }
 
-        private IOException cameraFailure(String message) {
-            // Avoid repeatedly starting a potentially incompatible camera ABI.
-            if (!streaming && !ORIGINAL_BUILD.equals(Build.VERSION.INCREMENTAL))
-                throw new IllegalStateException(message);
-            return new IOException(message);
-        }
-
         @Override
         public void write(int b) throws IOException {
             if (length == line.length)
-                throw cameraFailure("フレーム長異常");
+                throw new IllegalStateException("フレーム長異常");
             line[length++] = (byte) b;
             if (b != '\n')
                 return;
             String text = new String(line, 0, length - 1, StandardCharsets.US_ASCII);
             if (text.startsWith("E "))
-                throw cameraFailure("CameraReader error " + text.substring(2));
+                throw new IllegalStateException("CameraReader error " + text.substring(2));
             if (text.startsWith("F ")) {
                 String[] fields = text.split(" ", 7);
                 int cam = Integer.parseInt(fields[1]);

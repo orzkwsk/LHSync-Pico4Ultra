@@ -8,7 +8,6 @@
 #include <poll.h>
 #include <pthread.h>
 #include <signal.h>
-#include <sys/system_properties.h>
 #include <sys/stat.h>
 #include <errno.h>
 #include <time.h>
@@ -199,10 +198,6 @@ static int readCalibration(void *client, int (*set)(void *, const char *, const 
 }
 
 static int capture(bool calibrate) {
-    char value[PROP_VALUE_MAX];
-    __system_property_get("ro.product.model", value);
-    if (strcmp(value, "A9210"))
-        return 2;
     void *tracking = dlopen("/system_ext/lib64/libtrackingclient.pxr.so", RTLD_NOW | RTLD_LOCAL);
     if (!tracking)
         return 3;

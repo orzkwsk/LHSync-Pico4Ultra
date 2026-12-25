@@ -1,7 +1,8 @@
-# LHSync for PICO 4 Ultra
+# PicoLHSync Unlimited
 
-This fork adds [PICO 4 Ultra support](#pico-4-ultra) to [LHSync 2.0](https://github.com/LHSync/LHSync).
-It has its own version numbers. [Download the Windows x64 driver ZIP and PicoLHSync.apk](https://github.com/orzkwsk/LHSync-Pico4Ultra/releases/latest).
+**Experimental APK for testing other PICO models and firmware with [LHSync 2.0](https://github.com/LHSync/LHSync).**
+Download `PicoLHSync-unlimited.apk` from the [Unlimited prerelease](https://github.com/orzkwsk/LHSync-Pico4Ultra/releases)
+and the Windows x64 driver ZIP from the matching stable release (same version without `-unlimited`).
 
 LHSync moves lighthouse-tracked trackers and controllers into the tracking space of a camera-tracked headset. A
 program on the headset (the headset part) reports the light spots its tracking cameras see; the SteamVR driver on the
@@ -11,26 +12,32 @@ PC finds the base stations among them and aligns lighthouse space to the headset
 
 ## Install
 
-### PICO 4 Ultra
+### PICO Unlimited
 
-The headset part is a separate APK for **A9210**. It needs USB debugging and access to the headset's own ADB
-service at `127.0.0.1:5555`. It runs without root or Magisk. The camera interface is specific to firmware build
-`1786140970`. Other builds can try capture if their interface and calibration format are compatible.
+Unlimited accepts other models but still expects the PICO 4 Ultra (A9210) camera interface, four-camera layout
+and calibration format. Capture may fail, the helper may crash, or tracking may be inaccurate.
+Enable USB debugging and make sure the headset can reach its own ADB service at `127.0.0.1:5555`.
+Root and Magisk are not required.
 
 1. Close SteamVR. Disable any older QuestLHSync or LHSync driver and other space correction tools.
    Extract the ZIP to a permanent folder. From SteamVR's `bin\win64` directory in PowerShell, run
    `.\vrpathreg.exe adddriver "C:\path\to\LHSync\lhsync"` with the full path to the folder containing
    `driver.vrdrivermanifest`. Register it only once.
-2. Run `adb install -r PicoLHSync.apk`. This updates the signed PICO app from the QuestLHSync fork in place.
-   Skip the **Modules** step for this headset. Open PicoLHSync, enter the PC's IPv4
+2. Stop any active capture and run `adb install -r PicoLHSync-unlimited.apk`. The signed standard and Unlimited
+   APKs share the same app ID and signing key. Installing one replaces the other and keeps app data.
+   Skip the **Modules** step for this headset. Open PicoLHSync Unlimited, enter the PC's IPv4
    address and tap **カメラ取得を開始**. Confirm initial calibration and allow local ADB access when prompted.
 3. Start PCVR streaming and SteamVR. Hold a Lighthouse controller or wear a tracker and look between two base
    stations while moving your head. Check for **Aligned** on the Status tab.
 
 First calibration temporarily records about four seconds of camera images under `/sdcard/maps`. It stops if the
-folder already exists. The app removes its recording on success and caches calibration per firmware build.
-Check for leftover files after an interruption. At each start the app reads the head origin from `config_head.txt`
-and falls back to the A9210 default if necessary.
+folder already exists. The app removes its recording on success. Check for leftover files after an interruption.
+Unlimited keeps its own calibration per model and firmware build.
+
+The driver sees the PICO 4 Ultra profile for compatibility. Run `adb logcat -s PicoLHSync` to check the actual
+model, firmware and head origin. If `config_head.txt` is missing or invalid, the app uses built-in offsets for
+PICO 4 Ultra, PICO 4, Neo 3 and G3. On unknown devices, `source=zero` means that capture is being tested with
+a zero head origin. Positions can be offset even when the driver shows **Aligned**.
 
 Use a trusted network. Only the configured PC address can discover or connect to PicoLHSync. Images stay on
 the headset. Calibration, a calibration-derived ID, firmware, light spots and timestamps travel in plaintext.

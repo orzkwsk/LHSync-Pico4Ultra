@@ -81,7 +81,7 @@ public final class MainActivity extends Activity {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setGravity(Gravity.CENTER);
         box.setBackgroundColor(0xff101a26);
-        label(box, "PicoLHSync", 30).setTextColor(0xff69ddd1);
+        label(box, getTitle().toString(), 30).setTextColor(0xff69ddd1);
         label(box, "SteamVR PC の IPv4 アドレス", 16);
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER);

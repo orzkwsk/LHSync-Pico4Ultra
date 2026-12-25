@@ -14,6 +14,7 @@ final class HeadOrigin {
     private static final HeadOrigin PICO_4 = new HeadOrigin(-0.05057, -0.01874, 0.04309);
     private static final HeadOrigin NEO_3 = new HeadOrigin(0.05412, 0.01361, 0.05370);
     private static final HeadOrigin G3 = new HeadOrigin(0.05412, 0.01361, 0.05370);
+    static final HeadOrigin ZERO = new HeadOrigin(0, 0, 0);
 
     final double x, y, z;
 
@@ -35,12 +36,15 @@ final class HeadOrigin {
         }
     }
 
-    static HeadOrigin fallback(String model, String device) throws IOException {
+    // The same Ultra reports A92U0 to apps and A9210 to the local shell.
+    static boolean sameModel(String model, String shellModel) {
+        return model.equals(shellModel) || ("A92U0".equals(model) && "A9210".equals(shellModel));
+    }
+
+    static HeadOrigin fallback(String model, String device) {
         HeadOrigin result = known(model);
         if (result == null) result = known(device);
-        if (result == null)
-            throw new IOException("頭部原点の既定値なし: " + model + " / " + device);
-        return result;
+        return result != null ? result : ZERO;
     }
 
     static HeadOrigin read(File file) throws IOException {

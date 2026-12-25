@@ -63,10 +63,13 @@ public final class HeadOriginTest {
                     throw new AssertionError(bad);
                 } catch (IOException expected) { }
             }
-            try {
-                HeadOrigin.fallback("unknown", "unknown");
-                throw new AssertionError("unexpected default");
-            } catch (IOException expected) { }
+            check(HeadOrigin.sameModel("A92U0", "A9210"));
+            check(HeadOrigin.sameModel("unlisted", "unlisted"));
+            check(!HeadOrigin.sameModel("unlisted", "other"));
+            check(!HeadOrigin.sameModel("A7H10", "A7Q10"));
+            HeadOrigin unknown = HeadOrigin.fallback("unlisted", "unknown");
+            check(unknown == HeadOrigin.ZERO);
+            checkShift(original, unknown, -0.01874, 0.05057, 0.05194);
         } finally {
             Files.deleteIfExists(file);
         }
