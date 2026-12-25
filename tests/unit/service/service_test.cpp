@@ -307,13 +307,13 @@ bool WaitWarning(Client &c, const char *code, double timeout_s) {
       timeout_s);
 }
 
-TEST_CASE("service: a QuestLHSync 1.x part (no part=) gives part_old with its module version") {
+TEST_CASE("service: an older QuestLHSync module without part= gives part_old with its module version") {
   std::string dir = TempDir("part_1x"), ep = Endpoint("part_1x");
   FakeHeadset hs;
   FakeHeadsetConfig cfg;
   cfg.serial = kHeadsetSerial;
   cfg.model = "Quest Pro";  // a model of a built-in module; a 1.x part sends no codename
-  cfg.module = "v1.26";
+  cfg.module = "v0.26";
   std::string err;
   REQUIRE_MESSAGE(hs.Start(cfg, &err), err);
   FakeHost host(Streamed());
@@ -324,7 +324,7 @@ TEST_CASE("service: a QuestLHSync 1.x part (no part=) gives part_old with its mo
   bool warned = WaitWarning(c, "part_old", 10);
   INFO(JWrite(c.status));
   REQUIRE(warned);
-  CHECK(c.status.get("headset")->get("part")->s == "1.26");
+  CHECK(c.status.get("headset")->get("part")->s == "0.26");
   CHECK(c.status.get("headset")->get("ships")->s == c.hello.get("version")->s);
   svc.Stop();
 }
